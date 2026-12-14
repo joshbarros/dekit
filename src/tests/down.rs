@@ -201,13 +201,10 @@ fn runner_stop_removes_the_save_of_a_stopped_runner() {
   runner.stop();
 }
 
-
 #[test]
 fn runner_stop_retries_quit_after_a_stall() {
   let runner = TestRunner::new("sr");
-  runner.yaml(
-    "tasks:\n  web:\n    cmd: [sleep, '30']\n    autostart: true\n",
-  );
+  runner.yaml("tasks:\n  web:\n    cmd: [sleep, '30']\n    autostart: true\n");
   runner.ok(&["up"]);
   let status: serde_json::Value =
     serde_json::from_str(&runner.ok(&["--json", "runner", "status"])).unwrap();
