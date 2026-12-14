@@ -6,6 +6,8 @@
 
 #![cfg(unix)]
 
+use std::time::{Duration, Instant};
+
 mod common;
 use common::{DEKIT, TestRunner, stderr_of as stderr, task_line, wait_until};
 
@@ -197,4 +199,33 @@ fn runner_stop_removes_the_save_of_a_stopped_runner() {
   assert_eq!(task_line(&runner, "adhoc"), "");
 
   runner.stop();
+}
+
+
+#[test]
+fn runner_stop_retries_quit_after_a_stall() {
+  let runner = TestRunner::new("sr");
+  runner.yaml(
+    "tasks:\n  web:\n    cmd: [sleep, '30']\n    autostart: true\n",
+  );
+  runner.ok(&["up"]);
+  let status: serde_json::Value =
+    serde_json::from_str(&runner.ok(&["--json", "runner", "status"])).unwrap();
+  let pid = status["owner"]["pid"]
+    .as_i64()
+    .or_else(|| status["pid"].as_i64())
+    .unwrap_or_else(|| panic!("runner pid missing: {status}"));
+
+  unsafe { libc::kill(pid as i32, libc::SIGSTOP) };
+  let started = Instant::now();
+  let child = runner.spawn(&["runner", "stop"]);
+  std::thread::sleep(Duration::from_millis(2500));
+  unsafe { libc::kill(pid as i32, libc::SIGCONT) };
+  let out = child.wait_with_output().unwrap();
+  assert!(out.status.success(), "runner stop: {}", stderr(&out));
+  assert!(
+    started.elapsed() < Duration::from_secs(12),
+    "runner stop took {:?}",
+    started.elapsed()
+  );
 }

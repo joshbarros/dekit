@@ -218,6 +218,7 @@ async fn shutdown_runner(
   }
   // The loop's first `Ready` read captures the target and sends Quit.
   let mut target = None;
+  let mut quit_acknowledged = false;
   let mut quit_error = None;
 
   // A graceful quit gets as long as the runner says its stops can take;
@@ -243,9 +244,13 @@ async fn shutdown_runner(
         }
         if target.is_none() {
           target = Some(record.owner.clone());
+        }
+        if !quit_acknowledged {
           match request_runner_quit(runner, command.clone()).await {
             Ok(within) => {
-              quit_deadline = tokio::time::Instant::now() + within + margin
+              quit_acknowledged = true;
+              quit_error = None;
+              quit_deadline = tokio::time::Instant::now() + within + margin;
             }
             Err(err) => quit_error = Some(err),
           }
